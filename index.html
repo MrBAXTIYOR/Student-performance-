@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Imtihon ballini bashorat qilish</title>
+
+  <!-- Shriftlar -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- TailwindCSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Bricolage Grotesque"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            body: ['"Hanken Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            ink: '#101B38',
+            paper: '#EDF1F7',
+            cobalt: '#2B50F5',
+            mark: '#FFE066',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --ink: #101B38;
+      --cobalt: #2B50F5;
+      --mark: #FFE066;
+      --red: #D92D3A;
+      --green: #0E9F5A;
+    }
+
+    /* ---------- Slider ---------- */
+    .range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 28px;
+      background: transparent;
+      cursor: pointer;
+      --p: 50%;
+    }
+    .range::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(to right, var(--cobalt) var(--p), rgba(16, 27, 56, .13) var(--p));
+    }
+    .range::-moz-range-track {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(16, 27, 56, .13);
+    }
+    .range::-moz-range-progress {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--cobalt);
+    }
+    .range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 26px;
+      height: 26px;
+      margin-top: -9px;
+      border-radius: 50%;
+      background: var(--mark);
+      border: 3px solid var(--ink);
+      box-shadow: 0 2px 0 var(--ink);
+      transition: transform .12s;
+    }
+    .range::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--mark);
+      border: 3px solid var(--ink);
+      box-shadow: 0 2px 0 var(--ink);
+    }
+    .range:active::-webkit-slider-thumb { transform: scale(1.12); }
+    .range:focus-visible { outline: none; }
+    .range:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+    .range:focus-visible::-moz-range-thumb { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+
+    /* ---------- Natija kartasi ---------- */
+    #result { --accent: var(--ink); }
+    #result[data-level="low"]  { --accent: var(--red); }
+    #result[data-level="mid"]  { --accent: var(--cobalt); }
+    #result[data-level="high"] { --accent: var(--green); }
+
+    .gauge-progress {
+      stroke: var(--accent);
+      transition: stroke-dashoffset 1.3s cubic-bezier(.22, 1, .36, 1), stroke .3s;
+    }
+    .score-num { color: var(--accent); transition: color .3s; }
+
+    .banner { border-radius: 14px; padding: 14px 16px; border: 2px solid; }
+    .banner[data-level="low"]   { background: #FDECEE; border-color: var(--red);   color: #7A1620; }
+    .banner[data-level="mid"]   { background: #E9EEFF; border-color: var(--cobalt); color: #17297A; }
+    .banner[data-level="high"]  { background: #E3F6EC; border-color: var(--green);  color: #0A5C35; }
+    .banner[data-level="error"] { background: #FFF4D6; border-color: #B7791F;      color: #6B4410; }
+
+    .tips li { position: relative; padding-left: 18px; }
+    .tips li::before {
+      content: "";
+      position: absolute;
+      left: 0; top: .55em;
+      width: 8px; height: 8px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    @keyframes nudge {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-7px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(3px); }
+    }
+    .nudge { animation: nudge .5s ease-out 1; }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .rise { animation: rise .45s ease-out both; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 18px; height: 18px;
+      border: 3px solid rgba(255, 255, 255, .35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+
+    /* Animatsiyani kamaytirishni so'ragan foydalanuvchilar uchun */
+    @media (prefers-reduced-motion: reduce) {
+      .gauge-progress { transition: none; }
+      .nudge, .rise, .spinner { animation: none; }
+    }
+  </style>
+</head>
+
+<body class="bg-paper text-ink font-body antialiased">
+  <!-- Salyut uchun to'liq ekranli canvas -->
+  <canvas id="fx" class="fixed inset-0 z-50 pointer-events-none" aria-hidden="true"></canvas>
+
+  <div class="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-16">
+
+    <header class="max-w-2xl">
+      <h1 class="font-display font-extrabold tracking-tight text-4xl sm:text-6xl leading-[1.05]">
+        Imtihondan nechchi ball olasiz?
+      </h1>
+      <p class="mt-4 text-lg text-ink/70 max-w-xl">
+        Besh ta savolga javob bering. Model odatlaringizga qarab taxminiy ballingizni hisoblab beradi.
+      </p>
+    </header>
+
+    <main class="mt-10 sm:mt-12 grid gap-6 lg:grid-cols-5 items-start">
+
+      <!-- ===================== FORMA ===================== -->
+      <form id="form" class="lg:col-span-3 rounded-2xl bg-white border border-ink/10 px-5 sm:px-8 py-2 divide-y divide-ink/10" novalidate>
+
+        <div class="py-6">
+          <div class="flex items-baseline justify-between gap-4">
+            <label for="hours_studied" class="font-semibold">Dars qilish soati</label>
+            <output for="hours_studied" id="out_hours_studied" class="font-display text-3xl font-extrabold tabular-nums"></output>
+          </div>
+          <input class="range mt-3" type="range" id="hours_studied" name="hours_studied"
+                 min="1" max="10" step="0.5" value="5" data-unit="soat" />
+          <div class="mt-1 flex justify-between text-xs text-ink/60"><span>1 soat</span><span>10 soat</span></div>
+        </div>
+
+        <div class="py-6">
+          <div class="flex items-baseline justify-between gap-4">
+            <label for="previous_scores" class="font-semibold">Avvalgi ball</label>
+            <output for="previous_scores" id="out_previous_scores" class="font-display text-3xl font-extrabold tabular-nums"></output>
+          </div>
+          <input class="range mt-3" type="range" id="previous_scores" name="previous_scores"
+                 min="10" max="100" step="1" value="70" data-unit="ball" />
+          <div class="mt-1 flex justify-between text-xs text-ink/60"><span>10</span><span>100</span></div>
+        </div>
+
+        <fieldset class="py-6">
+          <legend class="font-semibold float-left mb-3">To'garaklarda qatnashasizmi?</legend>
+          <div class="clear-both grid grid-cols-2 gap-2 rounded-xl bg-paper p-1.5">
+            <label class="block">
+              <input type="radio" name="extracurricular_activities" value="1" class="peer sr-only" checked />
+              <span class="block cursor-pointer rounded-lg py-2.5 text-center font-semibold text-ink/70 transition
+                           peer-checked:bg-ink peer-checked:text-white
+                           peer-focus-visible:ring-2 peer-focus-visible:ring-cobalt peer-focus-visible:ring-offset-2">Ha</span>
+            </label>
+            <label class="block">
+              <input type="radio" name="extracurricular_activities" value="0" class="peer sr-only" />
+              <span class="block cursor-pointer rounded-lg py-2.5 text-center font-semibold text-ink/70 transition
+                           peer-checked:bg-ink peer-checked:text-white
+                           peer-focus-visible:ring-2 peer-focus-visible:ring-cobalt peer-focus-visible:ring-offset-2">Yo'q</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="py-6">
+          <div class="flex items-baseline justify-between gap-4">
+            <label for="sleep_hours" class="font-semibold">Uyqu soati</label>
+            <output for="sleep_hours" id="out_sleep_hours" class="font-display text-3xl font-extrabold tabular-nums"></output>
+          </div>
+          <input class="range mt-3" type="range" id="sleep_hours" name="sleep_hours"
+                 min="4" max="10" step="0.5" value="7" data-unit="soat" />
+          <div class="mt-1 flex justify-between text-xs text-ink/60"><span>4 soat</span><span>10 soat</span></div>
+        </div>
+
+        <div class="py-6">
+          <div class="flex items-baseline justify-between gap-4">
+            <label for="sample_papers_practiced" class="font-semibold">Yechilgan namunaviy testlar</label>
+            <output for="sample_papers_practiced" id="out_sample_papers_practiced" class="font-display text-3xl font-extrabold tabular-nums"></output>
+          </div>
+          <input class="range mt-3" type="range" id="sample_papers_practiced" name="sample_papers_practiced"
+                 min="0" max="10" step="1" value="4" data-unit="ta" />
+          <div class="mt-1 flex justify-between text-xs text-ink/60"><span>0 ta</span><span>10 ta</span></div>
+        </div>
+
+        <div class="py-6">
+          <button id="submit" type="submit"
+                  class="w-full inline-flex items-center justify-center gap-3 rounded-xl bg-ink px-6 py-4 text-lg font-bold text-white
+                         transition hover:bg-cobalt focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-cobalt/40
+                         disabled:cursor-wait disabled:opacity-80">
+            <span id="submit-spinner" class="spinner" hidden></span>
+            <span id="submit-label">Ballimni hisoblash</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- ===================== NATIJA ===================== -->
+      <aside id="result" data-level="idle"
+             class="lg:col-span-2 lg:sticky lg:top-6 rounded-2xl bg-white border border-ink/10 p-6 sm:p-8"
+             aria-live="polite">
+
+        <div class="relative mx-auto w-56 h-56 sm:w-64 sm:h-64">
+          <svg viewBox="0 0 200 200" class="w-full h-full -rotate-90" aria-hidden="true">
+            <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(16,27,56,.1)" stroke-width="14" />
+            <circle id="gauge" class="gauge-progress" cx="100" cy="100" r="88" fill="none"
+                    stroke-width="14" stroke-linecap="round"
+                    stroke-dasharray="552.92" stroke-dashoffset="552.92" />
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center">
+            <span id="score" class="score-num font-display font-extrabold tabular-nums text-6xl sm:text-7xl">&mdash;</span>
+            <span class="text-sm text-ink/60 mt-1">100 balldan</span>
+          </div>
+        </div>
+
+        <div id="idle-note" class="mt-6 text-center text-ink/70">
+          Natija shu yerda chiqadi. Ma'lumotlarni kiriting va tugmani bosing.
+        </div>
+
+        <div id="banner" class="banner mt-6" role="alert" hidden>
+          <p id="banner-title" class="font-display text-xl font-extrabold"></p>
+          <p id="banner-text" class="mt-1 text-sm sm:text-base"></p>
+        </div>
+
+        <ul id="tips" class="tips mt-5 space-y-2 text-sm sm:text-base" hidden></ul>
+
+        <p id="disclaimer" class="mt-6 text-xs text-ink/55" hidden>
+          Bu chiziqli regressiya modelining taxminiy hisobi. Haqiqiy natijani kafolatlamaydi.
+        </p>
+      </aside>
+    </main>
+  </div>
+
+<script>
+  // =====================================================================
+  // 1) API manzili
+  //    - sahifa FastAPI serverning o'zidan ochilsa (http://127.0.0.1:8000)
+  //      yoki production'da 80/443 portda bo'lsa -> bir xil manzil ("")
+  //    - file:// yoki Live Server (:5500) kabi boshqa joydan ochilsa
+  //      -> to'g'ridan-to'g'ri 127.0.0.1:8000 ga murojaat qilamiz (CORS yoqilgan)
+  // =====================================================================
+  const API_BASE =
+    location.protocol === 'file:' || !['', '8000'].includes(location.port)
+      ? 'http://127.0.0.1:8000'
+      : '';
+
+  const $ = (sel) => document.querySelector(sel);
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const form = $('#form');
+  const result = $('#result');
+  const gauge = $('#gauge');
+  const scoreEl = $('#score');
+  const banner = $('#banner');
+  const tipsEl = $('#tips');
+  const submitBtn = $('#submit');
+
+  const CIRCUMFERENCE = 2 * Math.PI * 88; // gauge aylanasi
+
+  // =====================================================================
+  // 2) Slider'lar: qiymatni ko'rsatish va to'ldirilgan qismni bo'yash
+  // =====================================================================
+  function syncRange(input) {
+    const min = Number(input.min), max = Number(input.max), val = Number(input.value);
+    input.style.setProperty('--p', ((val - min) / (max - min)) * 100 + '%');
+    $('#out_' + input.id).innerHTML =
+      `${val}<span class="ml-1 text-base font-semibold text-ink/60">${input.dataset.unit}</span>`;
+  }
+  document.querySelectorAll('.range').forEach((input) => {
+    syncRange(input);
+    input.addEventListener('input', () => syncRange(input));
+  });
+
+  // =====================================================================
+  // 3) Natijani chiroyli ko'rsatish
+  // =====================================================================
+  const COPY = {
+    low:  { title: "Ogohlantirish: ball 50 dan past",
+            text: "Hozirgi odatlar bilan imtihondan o'ta olmasligingiz mumkin. Quyidagilarni o'zgartirib, qayta hisoblab ko'ring." },
+    mid:  { title: "Yaxshi yo'ldasiz",
+            text: "Natija o'rtacha. Quyidagi o'zgarishlar ballni yanada oshirishi mumkin." },
+    high: { title: "Tabriklaymiz!",
+            text: "Ajoyib natija: 85 balldan yuqori. Shu tartibni saqlang." },
+  };
+
+  function buildTips(v, level) {
+    if (level === 'high') return ["Shu rejimni imtihon kunigacha saqlang."];
+    const t = [];
+    if (v.hours_studied < 5) t.push("Dars qilish vaqtini kuniga kamida 5-6 soatga yetkazing.");
+    if (v.previous_scores < 60) t.push("Avvalgi mavzulardagi bo'shliqlarni to'ldiring. Avvalgi ball model uchun eng muhim omil.");
+    if (v.sample_papers_practiced < 4) t.push("Namunaviy testlarni ko'proq yeching.");
+    if (v.sleep_hours < 6) t.push("6-8 soat uxlang: charchagan miya kam eslab qoladi.");
+    if (!t.length) t.push("Imtihondan oldin qiyin mavzularni yana bir bor takrorlang.");
+    return t.slice(0, 3);
+  }
+
+  function countUp(to, ms) {
+    if (reduceMotion) { scoreEl.textContent = to.toFixed(1); return; }
+    const start = performance.now();
+    const ease = (x) => 1 - Math.pow(1 - x, 3);
+    (function frame(now) {
+      const p = Math.min((now - start) / ms, 1);
+      scoreEl.textContent = (to * ease(p)).toFixed(1);
+      if (p < 1) requestAnimationFrame(frame);
+    })(start);
+  }
+
+  function resetResultUI() {
+    banner.hidden = true;
+    tipsEl.hidden = true;
+    $('#disclaimer').hidden = true;
+    $('#idle-note').hidden = true;
+    banner.classList.remove('nudge', 'rise');
+  }
+
+  function showResult(data, values) {
+    resetResultUI();
+    const { prediction, level } = data;
+    result.dataset.level = level;
+    banner.dataset.level = level;
+
+    // Gauge to'lishi va raqam sanashi
+    gauge.style.strokeDashoffset = CIRCUMFERENCE * (1 - prediction / 100);
+    countUp(prediction, 1300);
+
+    $('#banner-title').textContent = COPY[level].title;
+    $('#banner-text').textContent = COPY[level].text;
+    banner.hidden = false;
+    // Faqat past natijada qizil ogohlantirish "silkinadi"
+    void banner.offsetWidth; // animatsiyani qayta ishga tushirish uchun
+    banner.classList.add(level === 'low' ? 'nudge' : 'rise');
+
+    tipsEl.innerHTML = buildTips(values, level).map((s) => `<li>${s}</li>`).join('');
+    tipsEl.hidden = false;
+    $('#disclaimer').hidden = false;
+
+    if (level === 'high') launchFireworks();
+  }
+
+  function showError(message) {
+    resetResultUI();
+    result.dataset.level = 'idle';
+    gauge.style.strokeDashoffset = CIRCUMFERENCE;
+    scoreEl.textContent = '\u2014';
+    banner.dataset.level = 'error';
+    $('#banner-title').textContent = "Hisoblab bo'lmadi";
+    $('#banner-text').textContent = message;
+    banner.hidden = false;
+  }
+
+  function setLoading(on) {
+    submitBtn.disabled = on;
+    $('#submit-spinner').hidden = !on;
+    $('#submit-label').textContent = on ? 'Hisoblanmoqda...' : 'Ballimni hisoblash';
+  }
+
+  // =====================================================================
+  // 4) Fetch API orqali /predict ga so'rov
+  // =====================================================================
+  function readValues() {
+    return {
+      hours_studied: Number(form.hours_studied.value),
+      previous_scores: Number(form.previous_scores.value),
+      extracurricular_activities: Number(form.elements.extracurricular_activities.value),
+      sleep_hours: Number(form.sleep_hours.value),
+      sample_papers_practiced: Number(form.sample_papers_practiced.value),
+    };
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const values = readValues();
+    setLoading(true);
+
+    try {
+      const res = await fetch(`${API_BASE}/predict`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+      });
+
+      if (!res.ok) {
+        let msg = `Server xatosi (${res.status}).`;
+        try {
+          const err = await res.json();
+          if (Array.isArray(err.detail) && err.detail.length) {
+            msg = err.detail.map((d) => `${d.loc.slice(-1)[0]}: ${d.msg}`).join('; ');
+          } else if (typeof err.detail === 'string') {
+            msg = err.detail;
+          }
+        } catch (_) { /* JSON bo'lmasa, standart xabar qoladi */ }
+        throw new Error(msg);
+      }
+
+      showResult(await res.json(), values);
+
+      // Telefonda natija forma ostida turadi, shuning uchun unga o'tamiz
+      if (window.matchMedia('(max-width: 1023px)').matches) {
+        result.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      }
+    } catch (err) {
+      const offline = err instanceof TypeError; // tarmoq xatosi
+      showError(offline
+        ? "Serverga ulanib bo'lmadi. Terminalda 'uvicorn main:app --reload' ishlayotganini tekshiring."
+        : err.message);
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // =====================================================================
+  // 5) Salyut (canvas): raketalar ko'tarilib, portlaydi
+  // =====================================================================
+  let fxFrame = null;
+
+  function launchFireworks(duration = 5500) {
+    if (reduceMotion) return;
+
+    const canvas = $('#fx');
+    const ctx = canvas.getContext('2d');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = window.innerWidth, H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (fxFrame) cancelAnimationFrame(fxFrame);
+
+    const palette = ['#FFE066', '#FF6B6B', '#4DD4AC', '#6C8CFF', '#FFFFFF', '#FF9F43', '#C77DFF'];
+    const rockets = [];
+    const sparks = [];
+    const t0 = performance.now();
+    let last = t0;
+    let nextLaunch = t0;
+
+    function launch() {
+      rockets.push({
+        x: W * (0.12 + Math.random() * 0.76),
+        y: H,
+        vy: -Math.max(9, H * 0.014) - Math.random() * 2,
+        targetY: H * (0.15 + Math.random() * 0.3),
+        color: palette[(Math.random() * palette.length) | 0],
+      });
+    }
+
+    function explode(r) {
+      const n = 70 + ((Math.random() * 40) | 0);
+      const second = palette[(Math.random() * palette.length) | 0];
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const s = Math.sqrt(Math.random()) * 6 + 1.2;
+        sparks.push({
+          x: r.x, y: r.y,
+          vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+          life: 1,
+          decay: 0.008 + Math.random() * 0.01,
+          color: i % 3 === 0 ? second : r.color,
+        });
+      }
+    }
+
+    function frame(now) {
+      const k = Math.min((now - last) / 16.67, 3); // kadrlar tezligidan mustaqil
+      last = now;
+      ctx.clearRect(0, 0, W, H);
+
+      if (now - t0 < duration && now >= nextLaunch) {
+        launch();
+        nextLaunch = now + 250 + Math.random() * 450;
+      }
+
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.y += r.vy * k;
+        ctx.fillStyle = r.color;
+        ctx.fillRect(r.x - 1.5, r.y, 3, 10);
+        if (r.y <= r.targetY) { explode(r); rockets.splice(i, 1); }
+      }
+
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const p = sparks[i];
+        const px = p.x, py = p.y;
+        p.vx *= 0.985;
+        p.vy = p.vy * 0.985 + 0.05 * k;
+        p.x += p.vx * k;
+        p.y += p.vy * k;
+        p.life -= p.decay * k;
+        if (p.life <= 0) { sparks.splice(i, 1); continue; }
+        ctx.globalAlpha = p.life;
+        ctx.strokeStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      if (now - t0 < duration || rockets.length || sparks.length) {
+        fxFrame = requestAnimationFrame(frame);
+      } else {
+        ctx.clearRect(0, 0, W, H);
+        fxFrame = null;
+      }
+    }
+    fxFrame = requestAnimationFrame(frame);
+  }
+</script>
+</body>
+</html>
